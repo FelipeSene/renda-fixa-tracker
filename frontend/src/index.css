@@ -1,0 +1,95 @@
+:root {
+  color-scheme: light dark;
+  --color-paper: #f4f6f2;
+  --color-surface: var(--color-paper);
+  --color-ink: #1c2a25;
+  --color-muted: #55645c;
+  --color-positive: #247454;
+  --color-negative: #a6443b;
+  --color-caution: #8a641f;
+  --color-primary: var(--color-positive);
+  --color-primary-strong: var(--color-positive);
+  --color-border: color-mix(in srgb, var(--color-muted) 24%, var(--color-paper));
+  --color-focus: var(--color-positive);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-control: 4px;
+  --radius-surface: 0;
+  --font-body: "IBM Plex Sans", sans-serif;
+  --font-mono: "IBM Plex Mono", monospace;
+  --font-size-small: 12px;
+  --font-size-body: 14px;
+  --font-size-emphasis: 16px;
+  --font-size-section: 20px;
+  --font-size-metric: clamp(20px, 2.4vw, 30px);
+  --font-size-heading: clamp(30px, 3vw, 40px);
+  font-family: var(--font-body);
+  color: var(--color-ink);
+  background: var(--color-paper);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-paper: #151c18;
+    --color-ink: #e4ece6;
+    --color-muted: #aab8ae;
+    --color-positive: #65b48b;
+    --color-negative: #e68176;
+    --color-caution: #e3bd70;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 0;
+  min-height: 100%;
+  background: var(--color-paper);
+}
+
+body {
+  min-width: 0;
+  min-height: 100vh;
+  margin: 0;
+  font-size: var(--font-size-body);
+  color: var(--color-ink);
+  background: var(--color-paper);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
