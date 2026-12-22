@@ -33,6 +33,10 @@ Abra o endereço mostrado pelo Vite, normalmente `http://localhost:5173`. O fron
 
 O SQLite será criado em `backend/data/portfolio.sqlite3`. Esse diretório é excluído do Git e contém seus dados locais.
 
+## Uso local e segurança
+
+O app é apenas para uso local e a API não tem autenticação. Nunca rode o backend com `--host 0.0.0.0` nem exponha sua porta por túnel ou rede. O banco de dados e os backups contêm dados financeiros pessoais e não devem ser commitados. Feche o backend quando não estiver usando.
+
 ## Navegação
 
 O frontend usa rotas no caminho da URL, com a History API do navegador e sem uma dependência de roteamento adicional:
