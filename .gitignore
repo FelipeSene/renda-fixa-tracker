@@ -6,3 +6,12 @@ backend/data/
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+backups/
+*backup*.json
+.env
+.env.*
