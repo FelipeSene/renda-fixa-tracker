@@ -4,9 +4,11 @@ import {
   createInvestment,
   createObservation,
   deleteArchivedInvestment,
+  exportBackup,
   getDashboard,
   getInvestments,
   getObservations,
+  importBackup,
   setInvestmentArchived,
   updateInvestment,
   type ActualObservationCreate,
@@ -1864,6 +1866,55 @@ function App() {
     }
   }
 
+  async function handleExportBackup() {
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const data = await exportBackup()
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `portfolio-backup-${data.exported_at}.json`
+      anchor.click()
+      URL.revokeObjectURL(url)
+      setNotice(`Backup exportado com ${data.investments.length} investimentos e ${data.actual_observations.length} observações.`)
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'Não foi possível exportar o backup.',
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleImportBackup(file: File) {
+    if (!window.confirm('Restaurar o backup substituirá todos os dados atuais locais. Deseja continuar?')) {
+      return
+    }
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const text = await file.text()
+      const parsed = JSON.parse(text)
+      const result = await importBackup(parsed)
+      await refresh()
+      setNotice(`Backup restaurado: ${result.imported_investments} investimentos e ${result.imported_observations} observações importados.`)
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'Não foi possível restaurar o backup. Verifique se o arquivo JSON é válido.',
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
   async function handleArchive(investment: Investment, archived: boolean) {
     const action = archived ? 'arquivar' : 'restaurar'
     if (
@@ -2090,6 +2141,17 @@ function App() {
         </div>
       )}
       {notice && <div className="message message-success" role="status">{notice}</div>}
+      {dashboard && (dashboard.indicator_status.cdi.stale || dashboard.indicator_status.ipca.stale) && (
+        <div className="message message-caution" role="status">
+          <strong>Indicadores desatualizados (cache local):</strong>
+          <span>
+            {[
+              dashboard.indicator_status.cdi.stale ? 'CDI' : null,
+              dashboard.indicator_status.ipca.stale ? 'IPCA' : null,
+            ].filter(Boolean).join(', ')} usam dados em cache pois a consulta recente falhou ou não foi realizada.
+          </span>
+        </div>
+      )}
 
       {isOverviewPage && (
       <section className="summary-grid" aria-label="Resumo rápido da carteira">
@@ -2996,6 +3058,21 @@ function App() {
                             </span>
                             {investmentStatusLabel(status)}
                           </span>
+                          <div style={{ marginTop: '2px' }}>
+                            <span
+                              style={{
+                                display: 'inline-block',
+                                fontSize: '11px',
+                                padding: '1px 6px',
+                                borderRadius: '4px',
+                                fontWeight: 600,
+                                background: isRedeemable ? 'var(--color-positive-bg, #e6f4ea)' : 'var(--color-muted-bg, #f1f3f4)',
+                                color: isRedeemable ? 'var(--color-positive, #137333)' : 'var(--color-muted, #5f6368)',
+                              }}
+                            >
+                              {isRedeemable ? 'Resgatável' : 'Bloqueado'}
+                            </span>
+                          </div>
                         </td>
                         <td data-label="Ações">
                           <div className="investment-actions">
@@ -3218,10 +3295,11 @@ function App() {
                       const investmentId = event.target.value ? Number(event.target.value) : null
                       navigate('/precision')
                       setObservationInvestmentId(investmentId)
+                      const target = dashboard?.investments.find((item) => item.investment.id === investmentId)
                       setObservation({
                         observed_on: dashboard?.valuation_as_of ?? getTodayInputDate(),
-                        gross_value: '',
-                        net_value: '',
+                        gross_value: target?.current_gross ?? '',
+                        net_value: target?.current_net ?? '',
                         notes: '',
                       })
                     }}
@@ -3298,6 +3376,19 @@ function App() {
                   >
                     {saving ? 'Salvando…' : 'Salvar valor observado'}
                   </button>
+                  {precisionResult && (precisionResult.current_gross || precisionResult.current_net) && (
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      onClick={() => setObservation((current) => ({
+                        ...current,
+                        gross_value: precisionResult.current_gross ?? current.gross_value,
+                        net_value: precisionResult.current_net ?? current.net_value,
+                      }))}
+                    >
+                      Preencher com estimativa de hoje
+                    </button>
+                  )}
                 </div>
               </form>
             )}
@@ -3421,6 +3512,42 @@ function App() {
             ) : (
               <p role="alert">{error || 'Não foi possível carregar as premissas atuais.'}</p>
             )}
+          </section>
+
+          <section className="panel">
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">Segurança e portabilidade</p>
+                <h2>Backup dos dados locais</h2>
+              </div>
+            </div>
+            <p className="chart-filter-note">
+              Exporte todos os seus investimentos, observações e cache de indicadores em um arquivo JSON ou restaure a partir de um backup anterior.
+            </p>
+            <div className="form-actions" style={{ marginTop: '12px' }}>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => void handleExportBackup()}
+                disabled={saving}
+              >
+                Exportar backup JSON
+              </button>
+              <label className="button button-secondary" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}>
+                Restaurar backup JSON
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  style={{ display: 'none' }}
+                  disabled={saving}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    if (file) void handleImportBackup(file)
+                    event.target.value = ''
+                  }}
+                />
+              </label>
+            </div>
           </section>
 
           <section className="panel chart-glossary">

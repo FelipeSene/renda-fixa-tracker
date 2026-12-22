@@ -308,15 +308,20 @@ export function getDashboard(
   return request<Dashboard>(`/api/dashboard?${params.toString()}`)
 }
 
-function serializeInvestment(payload: InvestmentCreate) {
-  return {
-    ...payload,
-    first_redemption_date: payload.first_redemption_date || null,
-    settlement_days: payload.settlement_days
-      ? Number(payload.settlement_days)
-      : null,
-    name: payload.name || null,
+function serializeInvestment(payload: Partial<InvestmentCreate>) {
+  const result: Record<string, unknown> = { ...payload }
+  if ('first_redemption_date' in payload) {
+    result.first_redemption_date = payload.first_redemption_date || null
   }
+  if ('settlement_days' in payload) {
+    result.settlement_days = payload.settlement_days
+      ? Number(payload.settlement_days)
+      : null
+  }
+  if ('name' in payload) {
+    result.name = payload.name || null
+  }
+  return result
 }
 
 export function createInvestment(payload: InvestmentCreate) {
@@ -326,7 +331,7 @@ export function createInvestment(payload: InvestmentCreate) {
   })
 }
 
-export function updateInvestment(id: number, payload: InvestmentCreate) {
+export function updateInvestment(id: number, payload: Partial<InvestmentCreate>) {
   return request<Investment>(`/api/investments/${id}`, {
     method: 'PATCH',
     body: JSON.stringify(serializeInvestment(payload)),
@@ -365,4 +370,27 @@ export function getObservations(investmentId: number) {
   return request<ActualObservation[]>(
     `/api/investments/${investmentId}/observations`,
   )
+}
+
+export interface BackupPayload {
+  version: number
+  exported_at: string
+  investments: unknown[]
+  actual_observations: unknown[]
+  indicator_observations: unknown[]
+}
+
+export function exportBackup() {
+  return request<BackupPayload>('/api/backup')
+}
+
+export function importBackup(payload: BackupPayload) {
+  return request<{
+    status: string
+    imported_investments: number
+    imported_observations: number
+  }>('/api/backup', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
 }

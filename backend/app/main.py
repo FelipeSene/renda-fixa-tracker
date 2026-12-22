@@ -2,7 +2,7 @@ from calendar import monthrange
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
-from typing import AsyncIterator, Literal
+from typing import Any, AsyncIterator, Literal
 
 from fastapi import FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -63,6 +63,130 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/api/backup")
+def export_backup() -> dict[str, object]:
+    with connect() as connection:
+        investments = [
+            row_to_dict(row)
+            for row in connection.execute("SELECT * FROM investments ORDER BY id").fetchall()
+        ]
+        observations = [
+            row_to_dict(row)
+            for row in connection.execute("SELECT * FROM actual_observations ORDER BY id").fetchall()
+        ]
+        indicators = [
+            row_to_dict(row)
+            for row in connection.execute(
+                "SELECT * FROM indicator_observations ORDER BY indicator_code, observation_date"
+            ).fetchall()
+        ]
+    return {
+        "version": 1,
+        "exported_at": date.today().isoformat(),
+        "investments": investments,
+        "actual_observations": observations,
+        "indicator_observations": indicators,
+    }
+
+
+@app.post("/api/backup")
+def import_backup(payload: dict[str, Any]) -> dict[str, object]:
+    if not isinstance(payload, dict) or "investments" not in payload:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Arquivo de backup inválido: formato não reconhecido.",
+        )
+    investments = payload.get("investments", [])
+    observations = payload.get("actual_observations", [])
+    indicators = payload.get("indicator_observations", [])
+    if (
+        not isinstance(investments, list)
+        or not isinstance(observations, list)
+        or not isinstance(indicators, list)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Arquivo de backup inválido: dados corrompidos.",
+        )
+
+    with connect() as connection:
+        connection.execute("DELETE FROM actual_observations")
+        connection.execute("DELETE FROM investments")
+        connection.execute("DELETE FROM indicator_observations")
+
+        for inv in investments:
+            connection.execute(
+                """
+                INSERT INTO investments (
+                    id, product_type, issuer, name, principal, application_date, maturity_date,
+                    remuneration_mode, contract_rate, liquidity_mode, first_redemption_date,
+                    settlement_days, liquidity_notes, is_archived, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    inv.get("id"),
+                    inv.get("product_type"),
+                    inv.get("issuer"),
+                    inv.get("name"),
+                    str(inv.get("principal")),
+                    inv.get("application_date"),
+                    inv.get("maturity_date"),
+                    inv.get("remuneration_mode"),
+                    str(inv.get("contract_rate")),
+                    inv.get("liquidity_mode"),
+                    inv.get("first_redemption_date"),
+                    inv.get("settlement_days"),
+                    inv.get("liquidity_notes", ""),
+                    int(inv.get("is_archived", 0)),
+                    inv.get("created_at") or date.today().isoformat(),
+                ),
+            )
+
+        for obs in observations:
+            connection.execute(
+                """
+                INSERT INTO actual_observations (
+                    id, investment_id, observed_on, gross_value, net_value,
+                    estimate_gross, estimate_net, estimate_status, estimate_message, notes, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    obs.get("id"),
+                    obs.get("investment_id"),
+                    obs.get("observed_on"),
+                    str(obs.get("gross_value")) if obs.get("gross_value") is not None else None,
+                    str(obs.get("net_value")) if obs.get("net_value") is not None else None,
+                    str(obs.get("estimate_gross")) if obs.get("estimate_gross") is not None else None,
+                    str(obs.get("estimate_net")) if obs.get("estimate_net") is not None else None,
+                    obs.get("estimate_status", "not_calculated"),
+                    obs.get("estimate_message"),
+                    obs.get("notes", ""),
+                    obs.get("created_at") or date.today().isoformat(),
+                ),
+            )
+
+        for ind in indicators:
+            connection.execute(
+                """
+                INSERT OR REPLACE INTO indicator_observations (
+                    indicator_code, observation_date, value, retrieved_at
+                ) VALUES (?, ?, ?, ?)
+                """,
+                (
+                    ind.get("indicator_code"),
+                    ind.get("observation_date"),
+                    str(ind.get("value")),
+                    ind.get("retrieved_at") or date.today().isoformat(),
+                ),
+            )
+
+    return {
+        "status": "ok",
+        "imported_investments": len(investments),
+        "imported_observations": len(observations),
+    }
+
+
 @app.get("/api/investments")
 def list_investments(include_archived: bool = False) -> list[dict[str, object]]:
     query = "SELECT * FROM investments"
@@ -104,12 +228,25 @@ def update_investment(
 ) -> dict[str, object]:
     with connect() as connection:
         existing = connection.execute(
-            "SELECT id, is_archived FROM investments WHERE id = ?", (investment_id,)
+            "SELECT * FROM investments WHERE id = ?", (investment_id,)
         ).fetchone()
         if existing is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Investimento não encontrado.")
         if existing["is_archived"]:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Restaure o investimento antes de editá-lo.")
+        existing_data = row_to_dict(existing)
+        updates = payload.model_dump(exclude_unset=True)
+        merged = {**existing_data, **updates}
+        try:
+            validated = InvestmentCreate(**merged)
+        except Exception as exc:
+            detail_msg = getattr(exc, "errors", None)
+            if callable(detail_msg):
+                errors = detail_msg()
+                msg = errors[0]["msg"] if errors else str(exc)
+            else:
+                msg = str(exc)
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=msg)
         connection.execute(
             """
             UPDATE investments SET
@@ -119,7 +256,7 @@ def update_investment(
                 settlement_days = ?, liquidity_notes = ?
             WHERE id = ?
             """,
-            (*_investment_values(payload), investment_id),
+            (*_investment_values(validated), investment_id),
         )
         row = connection.execute(
             "SELECT * FROM investments WHERE id = ?", (investment_id,)

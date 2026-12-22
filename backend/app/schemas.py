@@ -46,8 +46,21 @@ class InvestmentCreate(BaseModel):
         return self
 
 
-class InvestmentUpdate(InvestmentCreate):
-    pass
+class InvestmentUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    product_type: ProductType | None = None
+    issuer: str | None = Field(default=None, min_length=1, max_length=120)
+    name: str | None = Field(default=None, max_length=120)
+    principal: Decimal | None = Field(default=None, gt=0, max_digits=16, decimal_places=2)
+    application_date: date | None = None
+    maturity_date: date | None = None
+    remuneration_mode: RemunerationMode | None = None
+    contract_rate: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=6)
+    liquidity_mode: LiquidityMode | None = None
+    first_redemption_date: date | None = None
+    settlement_days: int | None = Field(default=None, ge=0, le=30)
+    liquidity_notes: str | None = Field(default=None, max_length=500)
 
 
 class InvestmentArchiveUpdate(BaseModel):
