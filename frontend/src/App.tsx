@@ -1733,7 +1733,7 @@ function App() {
         remuneration_mode: contributionSimulationForm.remuneration_mode,
         contract_rate: contributionSimulationForm.contract_rate,
       })
-      setContributionSimulationVisible(false)
+      setContributionSimulationVisible(true)
     })
   }
 
