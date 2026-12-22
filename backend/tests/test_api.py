@@ -71,6 +71,23 @@ def stub_dashboard_indicators(monkeypatch, as_of):
     )
 
 
+def test_trusted_hosts_allow_localhost_and_reject_untrusted(tmp_path, monkeypatch):
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "test.sqlite3")
+
+    with TestClient(app) as client:
+        rejected = client.get("/api/health", headers={"host": "evil.example"})
+        localhost = client.get("/api/health", headers={"host": "localhost"})
+        localhost_proxy = client.get(
+            "/api/health", headers={"host": "localhost:5173"}
+        )
+        ip = client.get("/api/health", headers={"host": "127.0.0.1"})
+
+    assert rejected.status_code == 400
+    assert localhost.status_code == 200
+    assert localhost_proxy.status_code == 200
+    assert ip.status_code == 200
+
+
 def test_create_investment_and_record_observation(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "test.sqlite3")
 

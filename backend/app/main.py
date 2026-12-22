@@ -6,6 +6,7 @@ from typing import AsyncIterator, Literal
 
 from fastapi import FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.database import connect, initialize_database, row_to_dict
 from app.market_data import IndicatorSeries, IndicatorUnavailableError, load_series
@@ -49,6 +50,11 @@ app.add_middleware(
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Content-Type"],
+)
+app.add_middleware(
+    TrustedHostMiddleware,
+    # TestClient defaults to Host: testserver.
+    allowed_hosts=["localhost", "127.0.0.1", "testserver"],
 )
 
 
