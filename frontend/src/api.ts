@@ -4,6 +4,16 @@ export type LiquidityMode = 'daily' | 'after_date' | 'maturity_only'
 export type ForecastPeriod = 'month' | 'year' | 'custom'
 export type DashboardView = 'single' | 'portfolio' | 'per_investment'
 export type DashboardMetric = 'value' | 'earnings' | 'return_percent' | 'base100'
+
+export type IndicatorStatus = {
+  available: boolean
+  latest_date: string | null
+  latest_value: string | null
+  unit: string | null
+  stale: boolean
+  error: string | null
+}
+
 export type DashboardBasis = 'gross' | 'net'
 export type DashboardLiquidityFilter = 'all' | 'redeemable' | 'blocked'
 export type DashboardHistoryPeriod = '1m' | '3m' | '6m' | '1y' | 'all' | 'custom'
@@ -225,8 +235,8 @@ export interface Dashboard {
   } | null
   filters: DashboardQuery
   indicator_status: {
-    cdi: { available: boolean; latest_date: string | null; stale: boolean; error: string | null }
-    ipca: { available: boolean; latest_date: string | null; stale: boolean; error: string | null }
+    cdi: IndicatorStatus
+    ipca: IndicatorStatus
   }
   projection_note: string
 }

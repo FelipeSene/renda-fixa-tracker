@@ -223,6 +223,72 @@ def test_observation_keeps_actual_value_and_same_date_estimate(tmp_path, monkeyp
     assert dashboard.json()["chart"]["history"][0]["actual_gross"] == "1005.00"
 
 
+def test_dashboard_reports_latest_indicator_value_and_calculation_unit(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "test.sqlite3")
+    today = date.today()
+    latest_cdi = today - timedelta(days=1)
+    cdi = IndicatorSeries(
+        code="12",
+        observations={
+            today - timedelta(days=4): Decimal("0.055000"),
+            latest_cdi: Decimal("0.041234"),
+        },
+        stale=False,
+    )
+    ipca = IndicatorSeries(
+        code="433",
+        observations={date(today.year, today.month, 1): Decimal("0.30")},
+        stale=True,
+    )
+    monkeypatch.setattr(
+        main_module,
+        "_load_dashboard_indicators",
+        lambda investments, reference_date: (cdi, ipca, {}),
+    )
+
+    with TestClient(app) as client:
+        created = client.post("/api/investments", json=investment_payload())
+        dashboard = client.get("/api/dashboard")
+
+    assert created.status_code == 201
+    assert dashboard.status_code == 200
+    status = dashboard.json()["indicator_status"]
+    assert status["cdi"] == {
+        "available": True,
+        "latest_date": latest_cdi.isoformat(),
+        "latest_value": "0.041234",
+        "unit": "% ao dia",
+        "stale": False,
+        "error": None,
+    }
+    assert status["ipca"]["latest_value"] == "0.30"
+    assert status["ipca"]["unit"] == "% ao mês"
+    assert status["ipca"]["stale"] is True
+    assert status["ipca"]["available"] is True
+
+
+def test_indicator_status_omits_value_when_series_is_missing():
+    missing = main_module._indicator_status(None, "12")
+    empty = main_module._indicator_status(
+        IndicatorSeries(code="433", observations={}, stale=True),
+        "433",
+    )
+
+    assert missing == {
+        "available": False,
+        "latest_date": None,
+        "latest_value": None,
+        "unit": "% ao dia",
+        "stale": False,
+    }
+    assert empty["latest_value"] is None
+    assert empty["unit"] == "% ao mês"
+    assert empty["stale"] is True
+    assert empty["available"] is False
+
+
 def test_custom_forecast_requires_date_and_rejects_past_date(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "test.sqlite3")
 

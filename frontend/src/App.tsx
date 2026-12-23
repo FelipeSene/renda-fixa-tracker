@@ -224,6 +224,15 @@ function formatDate(value: string) {
   )
 }
 
+function formatIndicatorReading(value: string | null | undefined, unit: string | null | undefined) {
+  if (!value || !/^-?\d+(?:\.\d+)?$/.test(value)) return 'indisponível'
+  const negative = value.startsWith('-')
+  const [whole, fraction = ''] = value.replace('-', '').split('.')
+  const digits = fraction.length < 2 ? fraction.padEnd(2, '0') : fraction
+  const formatted = `${negative ? '−' : ''}${Number(whole).toLocaleString('pt-BR')},${digits}`
+  return unit ? `${formatted} ${unit}` : formatted
+}
+
 function formatIndicatorAge(value: string, asOf: string) {
   const observed = new Date(`${value}T00:00:00Z`).getTime()
   const reference = new Date(`${asOf}T00:00:00Z`).getTime()
@@ -3471,6 +3480,9 @@ function App() {
                     ) : (
                       <>
                         <p>
+                          Último valor observado: {formatIndicatorReading(indicator?.latest_value, indicator?.unit)}
+                        </p>
+                        <p>
                           Última data disponível: {indicator?.latest_date
                             ? formatDate(indicator.latest_date)
                             : 'indisponível'}
@@ -3494,7 +3506,7 @@ function App() {
               })}
             </div>
             <p className="chart-filter-note">
-              A API atual informa data, disponibilidade, desatualização e erro; não retorna os valores numéricos dos indicadores para esta tela.
+              O valor mostrado é a última observação usada nas estimativas, na unidade que o cálculo já aplica: CDI em % ao dia e IPCA em % ao mês. Não é uma taxa anualizada.
             </p>
           </section>
 

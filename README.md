@@ -76,4 +76,4 @@ O app organiza a carteira em Visão geral, Investimentos, Projeções, Precisão
 
 CDI e IPCA são consultados no SGS do Banco Central e armazenados em cache. Meta Selic, USD/BRL, exportação/importação de backup JSON e snapshots automáticos diários ainda não estão implementados. As estimativas usam aproximações documentadas na especificação e não substituem o valor de resgate informado pela corretora.
 
-O botão global “Recarregar dados” repete as consultas atuais do dashboard; não existe endpoint dedicado de atualização manual de indicadores. A resposta disponível informa datas e estado de CDI/IPCA, mas não retorna seus valores numéricos.
+O botão global “Recarregar dados” repete as consultas atuais do dashboard; não existe endpoint dedicado de atualização manual de indicadores. A resposta informa data, estado e o último valor observado de CDI e IPCA, na unidade que o cálculo já aplica: % ao dia para o CDI e % ao mês para o IPCA.

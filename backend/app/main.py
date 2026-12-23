@@ -704,8 +704,8 @@ def dashboard(
             "color_by": color_by,
         },
         "indicator_status": {
-            "cdi": {**_indicator_status(cdi_series), "error": indicator_errors.get("12")},
-            "ipca": {**_indicator_status(ipca_series), "error": indicator_errors.get("433")},
+            "cdi": {**_indicator_status(cdi_series, "12"), "error": indicator_errors.get("12")},
+            "ipca": {**_indicator_status(ipca_series, "433"), "error": indicator_errors.get("433")},
         },
         "projection_note": (
             "Estimativa indicativa, não é cotação da corretora nem garantia. "
@@ -2608,12 +2608,30 @@ def _decimal_or_none(value: object) -> Decimal | None:
     return Decimal(str(value)) if value is not None else None
 
 
-def _indicator_status(series: IndicatorSeries | None) -> dict[str, object]:
-    if series is None:
-        return {"available": False, "latest_date": None, "stale": False}
+INDICATOR_UNITS = {
+    "12": "% ao dia",
+    "433": "% ao mês",
+}
+
+
+def _indicator_status(
+    series: IndicatorSeries | None,
+    code: str,
+) -> dict[str, object]:
+    unit = INDICATOR_UNITS.get(series.code if series is not None else code)
+    if series is None or not series.observations or series.latest_date is None:
+        return {
+            "available": False,
+            "latest_date": None,
+            "latest_value": None,
+            "unit": unit,
+            "stale": False if series is None else series.stale,
+        }
     return {
-        "available": bool(series.observations),
-        "latest_date": series.latest_date.isoformat() if series.latest_date else None,
+        "available": True,
+        "latest_date": series.latest_date.isoformat(),
+        "latest_value": format(series.observations[series.latest_date], "f"),
+        "unit": unit,
         "stale": series.stale,
     }
 
